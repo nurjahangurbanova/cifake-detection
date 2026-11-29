@@ -25,7 +25,7 @@ from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score,
 from tqdm import tqdm
 
 from data import PROJE, SINIFLAR, gpu_hazirla, veri_yukleyicileri
-from models import MAKALE_SONUCLARI, model_olustur
+from models import MAKALE_SONUCLARI, model_olustur, parametre_say
 
 MODEL_KLASOR = PROJE / "models"
 CIKTI_KLASOR = PROJE / "outputs"
@@ -62,11 +62,20 @@ def _epoch(model, dl, kayip_fn, cihaz, opt=None):
             kayip = kayip_fn(out, y)    # 2) KAYIP: tahmin ne kadar yanlış?
 
             if egitim:
+                # TODO 5 ✅ Geri yayılım ve güncelleme
+                #   zero_grad: PyTorch gradyanları üst üste toplar; her batch'te önce sıfırlamazsak
+                #              önceki batch'lerin gradyanları birikir ve model yanlış yöne gider.
+                #   backward : zincir kuralıyla her ağırlık için ∂kayıp/∂w hesaplanır (autograd).
+                #   step     : w ← w − lr · gradyan (Adam: momentum + ağırlık başına uyarlanan lr).
                 opt.zero_grad()         # 3a) önceki batch'in gradyanlarını sıfırla
                 kayip.backward()        # 3b) GERİ YAYILIM: her w için ∂kayıp/∂w hesapla
                 opt.step()              # 4)  GÜNCELLEME: w ← w − lr · gradyan
 
             top_kayip += kayip.item() * len(y)
+            # TODO 6 ✅ Doğru tahmin sayısı
+            #   out > 0  <=>  sigmoid(out) > 0.5  <=>  model "REAL (1)" diyor.
+            #   Tahmin == gerçek etiket -> True/False dizisi; .sum() True'ları sayar, .item() sayıya çevirir.
+            #   DİKKAT: bu satırlar for döngüsünün İÇİNDE olmalı, yoksa sadece son batch sayılır.
             dogru += ((out > 0).float() == y).sum().item()   # doğru tahmin sayısı
             n += len(y)
     return top_kayip / n, dogru / n
@@ -99,7 +108,7 @@ def model_yukle(ad, cihaz):
     yol = MODEL_KLASOR / f"{ad}.pth"
     if not yol.exists():
         raise SystemExit(f"[HATA] {yol} yok. Önce: python src/02_egitim.py --model {ad}")
-    m = model_olustur(ad)
+    m = model_olustur(ad, pretrained=False)  # ağırlıklar zaten .pth dosyasından gelecek
     m.load_state_dict(torch.load(yol, map_location="cpu"))
     return m.to(cihaz).eval()
 
@@ -146,12 +155,14 @@ def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=T
 
     train_dl, val_dl, test_dl = veri_yukleyicileri(batch, subset=subset)
     model = model_olustur(model_adi).to(cihaz)
-    n_param = sum(p.numel() for p in model.parameters())
-    print(f"\n### {kayit_adi} | sabır: {sabir} | cihaz: {cihaz} | parametre: {n_param:,} | lr: {lr} | "
+    n_param, n_egit = parametre_say(model)
+    print(f"\n### {kayit_adi} | sabır: {sabir} | cihaz: {cihaz} | parametre: {n_param:,} "
+          f"(eğitilebilir: {n_egit:,}) | lr: {lr} | "
           f"eğitim: {len(train_dl.dataset)} doğrulama: {len(val_dl.dataset)} test: {len(test_dl.dataset)}")
 
     kayip_fn = nn.BCEWithLogitsLoss()  # sigmoid + binary cross-entropy, tek adımda
-    opt = torch.optim.Adam(model.parameters(), lr=lr)
+    # Sadece eğitilebilir (dondurulmamış) parametreler optimizer'a verilir
+    opt = torch.optim.Adam([p for p in model.parameters() if p.requires_grad], lr=lr)
 
     gecmis = {k: [] for k in ["train_loss", "train_acc", "val_loss", "val_acc"]}
     en_iyi, sayac, t0 = 0.0, 0, time.time()
@@ -187,7 +198,7 @@ def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=T
     print(f"Süre: {sure:.1f} dk")
 
     kayit = {
-        "model": model_adi, "etiket": etiket, "sabir": sabir, "max_epoch": epochs, "parametre": n_param, "lr": lr, "batch": batch, "subset": subset,
+        "model": model_adi, "etiket": etiket, "sabir": sabir, "max_epoch": epochs, "parametre": n_param, "egitilebilir_parametre": n_egit, "lr": lr, "batch": batch, "subset": subset,
         "cihaz": str(cihaz), "egitim_suresi_dk": round(sure, 2),
         "epoch_sayisi": len(gecmis["train_loss"]), "en_iyi_val_acc": round(en_iyi, 4),
         "test": {k: round(float(v), 4) for k, v in sonuc.items()},

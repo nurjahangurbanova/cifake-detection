@@ -1,13 +1,15 @@
 """
 02 - Bir modeli eğit ve test et
-
+ 
 Kullanım (proje ana klasöründeyken):
     python src/02_egitim.py --epochs 1 --subset 0.05        # 1-2 dakikalık hızlı deneme
     python src/02_egitim.py                                  # makalenin en iyi modeli, tam eğitim
     python src/02_egitim.py --model makale_conv128           # makalenin 128 filtreli modeli
     python src/02_egitim.py --model conv64x2 --sabir 6 --epochs 30 --etiket _uzun
                                                   # farklı ayarla, eski sonucun üzerine yazmadan
-
+    python src/02_egitim.py --model resnet18_dondur --epochs 5               # transfer öğrenme
+    python src/02_egitim.py --model resnet18_ince --epochs 5 --lr 1e-4       # ince ayar: küçük lr
+ 
 Çıktılar:
     models/<model>.pth                       en iyi ağırlıklar (GitHub'a gitmez)
     outputs/<model>/metrikler.json           test sonuçları + makaleyle karşılaştırma

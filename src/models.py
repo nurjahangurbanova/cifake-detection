@@ -1,8 +1,11 @@
 """
-Modeller: Bird & Lotfi (2024) makalesindeki CNN.
+Projedeki modeller.
 
 Girdi : (N, 3, 32, 32) RGB görüntüler, [0, 1] aralığında
 Çıktı : (N,) ham skor (logit) -> pozitif = REAL, negatif = FAKE
+
+1) CifakeCNN        -> Bird & Lotfi (2024) makalesindeki CNN (Aşama 1)
+2) OnEgitimliModel  -> Transfer öğrenme: ImageNet'te eğitilmiş ResNet-18 / EfficientNet-B0 (Aşama 2)
 
 Makaleden: ReLU aktivasyon, tek çıkış nöronu + sigmoid, binary cross-entropy
 Bizim varsayımımız (makalede yok): 3x3 kernel, her conv'dan sonra 2x2 MaxPool
@@ -12,8 +15,11 @@ import re
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
+from torchvision import models as tvm
 
 
+# ===================================================================== 1) Makale CNN
 class CifakeCNN(nn.Module):
     def __init__(self, filtre=32, conv_katman=2, dense=(64,)):
         """
@@ -27,7 +33,12 @@ class CifakeCNN(nn.Module):
         katmanlar = []
         giris = 3  # ilk katmana giren kanal sayısı: R, G, B
         for _ in range(conv_katman):
-            # TODO 1: conv bloğu -> Conv2d (3x3) + ReLU + MaxPool (2x2)
+            # TODO 1 ✅ Conv bloğu: Conv2d (3x3) -> ReLU -> MaxPool (2x2)
+            #   Conv2d  : görüntüde 3x3'lük filtreler gezdirip kenar/doku gibi desenleri bulur.
+            #             "giris" kanal alır, "filtre" kadar kanal (özellik haritası) çıkarır.
+            #   ReLU    : negatif değerleri sıfırlar -> model doğrusal olmayan ilişkileri öğrenebilir.
+            #   MaxPool : her 2x2 bölgeden en büyük değeri alır -> boyut yarıya iner.
+            #   giris = filtre : bir sonraki conv'a giren kanal sayısı artık bu katmanın çıkışı.
             katmanlar += [nn.Conv2d(giris, filtre, kernel_size=3), nn.ReLU(), nn.MaxPool2d(2)]
             giris = filtre
         self.features = nn.Sequential(*katmanlar)
@@ -40,23 +51,102 @@ class CifakeCNN(nn.Module):
         kafa = [nn.Flatten()]
         onceki = n
         for d in dense:
-            # TODO 2: dense katman + ReLU
+            # TODO 2 ✅ Dense (tam bağlantılı) katman + ReLU
+            #   Linear(onceki, d): gelen her sayı d nöronun her birine bağlanır (w·x + b).
+            #   onceki = d : bir sonraki katman bu katmanın çıkışını giriş olarak alır.
             kafa += [nn.Linear(onceki, d), nn.ReLU()]
             onceki = d
 
-        # TODO 3: çıkış katmanı, tek nöron (sigmoid kayıp fonksiyonunun içinde)
+        # TODO 3 ✅ Çıkış katmanı: TEK nöron
+        #   İkili sınıflandırma (REAL/FAKE) için tek bir skor yeter: pozitif = REAL, negatif = FAKE.
+        #   Sigmoid burada YOK: trainer.py'deki BCEWithLogitsLoss sigmoid'i kendi içinde uygular
+        #   (sayısal olarak daha kararlı). Burada da ekleseydik sigmoid iki kez uygulanırdı.
         kafa.append(nn.Linear(onceki, 1))
 
         self.classifier = nn.Sequential(*kafa)
 
     def forward(self, x):
-        # TODO 4: önce features, sonra classifier; (N, 1) -> (N,)
+        # TODO 4 ✅ İleri yayılım: önce özellik çıkarıcı, sonra sınıflandırıcı
+        #   .squeeze(1): çıktı şekli (N, 1) -> (N,), çünkü etiketler de (N,) şeklinde.
         return self.classifier(self.features(x)).squeeze(1)
 
     def gradcam_katmani(self):
         """Aşama 4'te Grad-CAM için kullanacağız: son conv katmanı."""
         return [m for m in self.features if isinstance(m, nn.Conv2d)][-1]
-# ---------------------------------------------------------------- Model listesi
+
+
+# ============================================================ 2) Transfer öğrenme
+# ImageNet görüntüleri bu ortalama ve standart sapmayla normalize edilmişti.
+# Önceden eğitilmiş ağ, girdisini aynı ölçekte görmeyi bekliyor.
+IMAGENET_ORT = [0.485, 0.456, 0.406]
+IMAGENET_STD = [0.229, 0.224, 0.225]
+
+# 32x32 görüntüleri bu boyuta büyütüyoruz. ImageNet modelleri 224x224 ile eğitildi,
+# ama 224 bizim için ~3 kat daha yavaş olur. 128 hız ve başarı arasında bir denge.
+GIRIS_BOYUTU = 128
+
+
+class OnEgitimliModel(nn.Module):
+    """
+    ImageNet'te (1.2 milyon fotoğraf, 1000 sınıf) önceden eğitilmiş bir ağ.
+    İki strateji:
+      dondur=True  -> ÖZELLİK ÇIKARICI: ağın tamamı sabit, sadece yeni son katman eğitilir
+      dondur=False -> İNCE AYAR (fine-tuning): ağın tamamı küçük adımlarla yeniden eğitilir
+    """
+
+    def __init__(self, ad, dondur=False, pretrained=True):
+        super().__init__()
+        self.ad = ad
+
+        if ad == "efficientnet_b0":
+            agirlik = tvm.EfficientNet_B0_Weights.DEFAULT if pretrained else None
+            self.net = tvm.efficientnet_b0(weights=agirlik)
+            # ÖRNEK: Orijinal son katman 1000 sınıf (ImageNet) çıkarıyor.
+            # Onu, aynı sayıda giriş alıp 1 çıkış veren yeni bir katmanla değiştiriyoruz.
+            self.net.classifier[-1] = nn.Linear(self.net.classifier[-1].in_features, 1)
+            son_katman = self.net.classifier[-1]
+
+        elif ad == "resnet18":
+            agirlik = tvm.ResNet18_Weights.DEFAULT if pretrained else None
+            self.net = tvm.resnet18(weights=agirlik)
+            # TODO 7 ✅ Son katmanı değiştir
+            #   ResNet'in son katmanının adı "fc": 512 giriş -> 1000 ImageNet sınıfı.
+            #   Onu 512 giriş -> 1 çıkış (REAL/FAKE skoru) veren yeni bir katmanla değiştiriyoruz.
+            #   Yeni katmanın ağırlıkları rastgele başlar; ağın geri kalanı ImageNet bilgisini taşır.
+            self.net.fc = nn.Linear(self.net.fc.in_features, 1)
+            son_katman = self.net.fc
+
+        else:
+            raise ValueError(f"Bilinmeyen ağ: {ad}")
+
+        if dondur:
+            # TODO 8 ✅ Dondurma (özellik çıkarıcı stratejisi)
+            #   requires_grad = False -> loss.backward() bu ağırlığın gradyanını hesaplamaz,
+            #   optimizer onu hiç güncellemez -> ImageNet'ten gelen bilgi olduğu gibi kalır.
+            #   a) önce ağın TÜM parametrelerini dondur, b) sonra sadece yeni son katmanı aç.
+            for p in self.net.parameters():
+                p.requires_grad = False  # a) tüm ağı dondur
+            for p in son_katman.parameters():
+                p.requires_grad = True   # b) sadece yeni son katmanı aç
+
+        # Normalizasyon sabitleri. register_buffer: modelle birlikte GPU'ya taşınır ama eğitilmez.
+        self.register_buffer("ort", torch.tensor(IMAGENET_ORT).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor(IMAGENET_STD).view(1, 3, 1, 1))
+
+    def forward(self, x):
+        # 1) 32x32 -> 128x128 büyüt (bilinear interpolasyon)
+        x = F.interpolate(x, size=GIRIS_BOYUTU, mode="bilinear", align_corners=False)
+        # TODO 9 ✅ Normalize et -> ağdan geçir -> (N, 1) -> (N,)
+        #   (x - ort) / std: her renk kanalını ImageNet'in ortalama ve std değerleriyle ölçekler.
+        #   Model ImageNet görüntülerini bu ölçekte gördüğü için bizimkileri de aynı ölçekte görmeli.
+        return self.net((x - self.ort) / self.std).squeeze(1)
+
+    def gradcam_katmani(self):
+        """Aşama 4'te Grad-CAM için: son konvolüsyon bloğu."""
+        return self.net.layer4 if self.ad == "resnet18" else self.net.features[-1]
+
+
+# ================================================================= Model listesi
 MODELLER = {
     "makale_en_iyi": lambda: CifakeCNN(32, 2, (64,)),   # Makale Tablo 7: %93.55
     "makale_conv128": lambda: CifakeCNN(128, 2, ()),    # Makale özeti: %92.98
@@ -69,26 +159,59 @@ MAKALE_SONUCLARI = {
 }
 
 
-def model_olustur(ad):
+def model_olustur(ad, pretrained=True):
     """
-    ad: 'makale_en_iyi', 'makale_conv128' veya 'conv64x3' gibi
-        ('conv{F}x{K}' = F filtreli, K conv katmanlı, dense'siz model -> 03_mimari_arama.py kullanacak)
+    ad örnekleri:
+      'makale_en_iyi', 'makale_conv128'
+      'conv64x3'                -> 64 filtreli, 3 conv katmanlı makale modeli (Tablo 2)
+      'resnet18_dondur'         -> ResNet-18, sadece son katman eğitilir
+      'resnet18_ince'           -> ResNet-18, tüm ağ ince ayarlanır
+      'efficientnet_b0_dondur', 'efficientnet_b0_ince'
     """
     m = re.fullmatch(r"conv(\d+)x(\d+)", ad)
     if m:
         return CifakeCNN(int(m[1]), int(m[2]), ())
+    m = re.fullmatch(r"(resnet18|efficientnet_b0)_(dondur|ince)", ad)
+    if m:
+        return OnEgitimliModel(m[1], dondur=(m[2] == "dondur"), pretrained=pretrained)
     if ad not in MODELLER:
-        raise ValueError(f"Bilinmeyen model: {ad}. Seçenekler: {list(MODELLER)} veya conv32x2 gibi")
+        raise ValueError(f"Bilinmeyen model: {ad}. Seçenekler: {list(MODELLER)}, "
+                         "conv32x2, resnet18_dondur, resnet18_ince, efficientnet_b0_dondur, efficientnet_b0_ince")
     return MODELLER[ad]()
 
 
-# ---------------------------------------------------------------- Kendini kontrol et
+def parametre_say(model):
+    """(toplam, eğitilebilir) parametre sayısı."""
+    toplam = sum(p.numel() for p in model.parameters())
+    egitilebilir = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    return toplam, egitilebilir
+
+
+# ================================================================ Kendini kontrol et
 if __name__ == "__main__":
+    import sys
+
+    agirlik_indir = "--indirme" not in sys.argv  # test için: python src/models.py --indirme
+    x = torch.rand(4, 3, 32, 32)
+
     for ad, beklenen in [("makale_en_iyi", 84_001), ("makale_conv128", 155_777)]:
-        model = model_olustur(ad)
-        cikti = model(torch.rand(4, 3, 32, 32))  # 4 tane rastgele "görüntü"
-        n = sum(p.numel() for p in model.parameters())
-        dogru = n == beklenen and tuple(cikti.shape) == (4,)
-        print(f"\n{ad}: çıkış şekli {tuple(cikti.shape)}, parametre sayısı {n:,}  "
-              + ("✅" if dogru else f"❌  (beklenen: (4,) ve {beklenen:,})"))
-        print(model)
+        n, _ = parametre_say(model_olustur(ad))
+        cikti = model_olustur(ad)(x)
+        print(f"{ad:24s} çıkış {tuple(cikti.shape)}, parametre {n:,}  "
+              + ("✅" if n == beklenen and tuple(cikti.shape) == (4,) else f"❌ beklenen {beklenen:,}"))
+
+    # Transfer öğrenme modelleri: (toplam parametre, dondurulunca eğitilebilir parametre)
+    beklenenler = {
+        "resnet18_ince": (11_177_025, 11_177_025),
+        "resnet18_dondur": (11_177_025, 513),
+        "efficientnet_b0_ince": (4_008_829, 4_008_829),
+        "efficientnet_b0_dondur": (4_008_829, 1_281),
+    }
+    for ad, (bt, be) in beklenenler.items():
+        model = model_olustur(ad, pretrained=agirlik_indir).eval()
+        with torch.no_grad():
+            cikti = model(x)
+        t, e = parametre_say(model)
+        dogru = (t, e) == (bt, be) and tuple(cikti.shape) == (4,)
+        print(f"{ad:24s} çıkış {tuple(cikti.shape)}, toplam {t:,}, eğitilebilir {e:,}  "
+              + ("✅" if dogru else f"❌ beklenen toplam {bt:,}, eğitilebilir {be:,}"))
