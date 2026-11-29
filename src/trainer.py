@@ -62,18 +62,18 @@ def _epoch(model, dl, kayip_fn, cihaz, opt=None):
     with torch.set_grad_enabled(egitim):
             for x, y in tqdm(dl, leave=False, desc="eğitim" if egitim else "doğrulama"):
                 x, y = gpu_hazirla(x, cihaz), y.float().to(cihaz)
-            out = model(x)              # 1) İLERİ YAYILIM: tahmin (logit)
-            kayip = kayip_fn(out, y)    # 2) KAYIP: tahmin ne kadar yanlış?
+                out = model(x)              # 1) İLERİ YAYILIM: tahmin (logit)
+                kayip = kayip_fn(out, y)    # 2) KAYIP: tahmin ne kadar yanlış?
 
-            if egitim:
-                opt.zero_grad()         # 3a) önceki batch'in gradyanlarını sıfırla
-                kayip.backward()        # 3b) GERİ YAYILIM: her w için ∂kayıp/∂w hesapla
-                opt.step()              # 4)  GÜNCELLEME: w ← w − lr · gradyan
+                if egitim:
+                    opt.zero_grad()         # 3a) önceki batch'in gradyanlarını sıfırla
+                    kayip.backward()        # 3b) GERİ YAYILIM: her w için ∂kayıp/∂w hesapla
+                    opt.step()              # 4)  GÜNCELLEME: w ← w − lr · gradyan
 
-            top_kayip += kayip.item() * len(y)
-            dogru += ((out > 0).float() == y).sum().item()   # doğru tahmin sayısı
-            n += len(y)
-    return top_kayip / n, dogru / n
+                top_kayip += kayip.item() * len(y)
+                dogru += ((out > 0).float() == y).sum().item()   # doğru tahmin sayısı
+                n += len(y)
+            return top_kayip / n, dogru / n
 
 
 @torch.no_grad()
