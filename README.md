@@ -4,18 +4,19 @@ Kocaeli Üniversitesi, Yapay Sinir Ağları dersi proje çalışması.
 
 Bir görüntünün gerçek fotoğraf mı yoksa yapay zekâ (Stable Diffusion) üretimi mi olduğunu evrişimsel sinir ağları (CNN) ile tespit ediyoruz. Referans makaleyi yeniden üretip transfer öğrenme, frekans analizi, açıklanabilirlik ve farklı üreticilerle genelleme testleriyle genişletiyoruz.
 
-**Referans makale:** Bird, J. J., & Lotfi, A. (2024). CIFAKE: Image Classification and Explainable Identification of AI-Generated Synthetic Images. *IEEE Access*, 12, 15642–15650. https://doi.org/10.1109/ACCESS.2024.3356122
+**Referans makale:** Bird, J. J., & Lotfi, A. (2024). CIFAKE: Image Classification and Explainable Identification of AI-Generated Synthetic Images. _IEEE Access_, 12, 15642–15650. https://doi.org/10.1109/ACCESS.2024.3356122
 
 ## Ekip
+
 - Nurjahan Gurbanova
-- *(grup arkadaşı)*
+- Asaf Erdem Kılıç
 
 ## Sonuçlar
 
-| Model | Parametre | Accuracy | Precision | Recall | F1 | ROC-AUC | Makale Acc. |
-|---|---|---|---|---|---|---|---|
-| Makale CNN (2×32 conv + 64 dense) | 84.001 | 0.9346 | 0.9338 | 0.9356 | 0.9347 | 0.9839 | 0.9355 |
-| Makale CNN (2×128 conv) | 155.777 | 0.9323 | 0.9511 | 0.9115 | 0.9309 | 0.9826 | 0.9298 |
+| Model                             | Parametre | Accuracy | Precision | Recall | F1     | ROC-AUC | Makale Acc. |
+| --------------------------------- | --------- | -------- | --------- | ------ | ------ | ------- | ----------- |
+| Makale CNN (2×32 conv + 64 dense) | 84.001    | 0.9346   | 0.9338    | 0.9356 | 0.9347 | 0.9839  | 0.9355      |
+| Makale CNN (2×128 conv)           | 155.777   | 0.9323   | 0.9511    | 0.9115 | 0.9309 | 0.9826  | 0.9298      |
 
 Not: Makale sonuçlarını doğrulama setinde raporluyor. Bizim sonuçlarımız, eğitimde hiç kullanılmayan 20.000 görüntülük test setinden.
 
@@ -68,6 +69,7 @@ cifake-detection/
 ```
 
 ## Yol haritası
+
 - [x] Veri kontrolü
 - [x] **Aşama 1:** Makaledeki CNN'in yeniden üretilmesi
 - [ ] **Aşama 1:** Mimari arama (makale Tablo 2: 12 farklı CNN yapısı)
