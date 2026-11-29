@@ -72,7 +72,7 @@ cifake-detection/
 
 - [x] Veri kontrolü
 - [x] **Aşama 1:** Makaledeki CNN'in yeniden üretilmesi
-- [ ] **Aşama 1:** Mimari arama (makale Tablo 2: 12 farklı CNN yapısı)
+- [x] **Aşama 1:** Mimari arama (makale Tablo 2: 12 farklı CNN yapısı)
 - [ ] **Aşama 2:** Transfer öğrenme (ResNet-18, EfficientNet-B0)
 - [ ] **Aşama 3:** Frekans analizi ve iki kollu model (RGB + Fourier)
 - [ ] **Aşama 4:** Grad-CAM ile açıklanabilirlik ve dayanıklılık testleri
