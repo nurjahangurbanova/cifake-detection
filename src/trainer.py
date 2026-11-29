@@ -1,11 +1,7 @@
 """
 Ortak eğitim ve değerlendirme fonksiyonları. Bütün eğitim script'leri bunu kullanır.
 
-╔══════════════════════════════════════════════════════════════════╗
-║  SENİN GÖREVİN: _epoch fonksiyonundaki TODO 5 ve TODO 6.          ║
-║  Bu 4-5 satır, bir sinir ağının nasıl öğrendiğinin özü.           ║
-║  Derste gördüğün geri yayılım (backpropagation) tam olarak bu.    ║
-╚══════════════════════════════════════════════════════════════════╝
+Her batch'te: ileri yayılım -> kayıp -> gradyanları sıfırla -> geri yayılım -> güncelleme
 """
 
 import os
@@ -60,20 +56,20 @@ def _epoch(model, dl, kayip_fn, cihaz, opt=None):
     model.train(egitim)
     top_kayip, dogru, n = 0.0, 0, 0
     with torch.set_grad_enabled(egitim):
-            for x, y in tqdm(dl, leave=False, desc="eğitim" if egitim else "doğrulama"):
-                x, y = gpu_hazirla(x, cihaz), y.float().to(cihaz)
-                out = model(x)              # 1) İLERİ YAYILIM: tahmin (logit)
-                kayip = kayip_fn(out, y)    # 2) KAYIP: tahmin ne kadar yanlış?
+        for x, y in tqdm(dl, leave=False, desc="eğitim" if egitim else "doğrulama"):
+            x, y = gpu_hazirla(x, cihaz), y.float().to(cihaz)
+            out = model(x)              # 1) İLERİ YAYILIM: tahmin (logit)
+            kayip = kayip_fn(out, y)    # 2) KAYIP: tahmin ne kadar yanlış?
 
-                if egitim:
-                    opt.zero_grad()         # 3a) önceki batch'in gradyanlarını sıfırla
-                    kayip.backward()        # 3b) GERİ YAYILIM: her w için ∂kayıp/∂w hesapla
-                    opt.step()              # 4)  GÜNCELLEME: w ← w − lr · gradyan
+            if egitim:
+                opt.zero_grad()         # 3a) önceki batch'in gradyanlarını sıfırla
+                kayip.backward()        # 3b) GERİ YAYILIM: her w için ∂kayıp/∂w hesapla
+                opt.step()              # 4)  GÜNCELLEME: w ← w − lr · gradyan
 
-                top_kayip += kayip.item() * len(y)
-                dogru += ((out > 0).float() == y).sum().item()   # doğru tahmin sayısı
-                n += len(y)
-            return top_kayip / n, dogru / n
+            top_kayip += kayip.item() * len(y)
+            dogru += ((out > 0).float() == y).sum().item()   # doğru tahmin sayısı
+            n += len(y)
+    return top_kayip / n, dogru / n
 
 
 @torch.no_grad()
@@ -133,7 +129,7 @@ def _grafikler(gecmis, cm, klasor):
     plt.close()
 
 
-def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=True):
+def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=True, etiket=""):
     """
     Modeli eğitir. Her epoch sonunda doğrulama doğruluğuna bakar:
       - iyileştiyse ağırlıkları kaydeder,
@@ -142,15 +138,16 @@ def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=T
     """
     seed_ayarla(1)
     cihaz = cihaz_sec()
-    klasor = CIKTI_KLASOR / model_adi
+    kayit_adi = model_adi + etiket  # ör. "conv64x2_uzun": eski sonuçların üzerine yazmamak için
+    klasor = CIKTI_KLASOR / kayit_adi
     klasor.mkdir(parents=True, exist_ok=True)
     MODEL_KLASOR.mkdir(exist_ok=True)
-    yol = MODEL_KLASOR / f"{model_adi}.pth"
+    yol = MODEL_KLASOR / f"{kayit_adi}.pth"
 
     train_dl, val_dl, test_dl = veri_yukleyicileri(batch, subset=subset)
     model = model_olustur(model_adi).to(cihaz)
     n_param = sum(p.numel() for p in model.parameters())
-    print(f"\n### {model_adi} | cihaz: {cihaz} | parametre: {n_param:,} | lr: {lr} | "
+    print(f"\n### {kayit_adi} | sabır: {sabir} | cihaz: {cihaz} | parametre: {n_param:,} | lr: {lr} | "
           f"eğitim: {len(train_dl.dataset)} doğrulama: {len(val_dl.dataset)} test: {len(test_dl.dataset)}")
 
     kayip_fn = nn.BCEWithLogitsLoss()  # sigmoid + binary cross-entropy, tek adımda
@@ -190,7 +187,7 @@ def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=T
     print(f"Süre: {sure:.1f} dk")
 
     kayit = {
-        "model": model_adi, "parametre": n_param, "lr": lr, "batch": batch, "subset": subset,
+        "model": model_adi, "etiket": etiket, "sabir": sabir, "max_epoch": epochs, "parametre": n_param, "lr": lr, "batch": batch, "subset": subset,
         "cihaz": str(cihaz), "egitim_suresi_dk": round(sure, 2),
         "epoch_sayisi": len(gecmis["train_loss"]), "en_iyi_val_acc": round(en_iyi, 4),
         "test": {k: round(float(v), 4) for k, v in sonuc.items()},
