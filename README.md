@@ -4,11 +4,12 @@ Kocaeli Üniversitesi, Yapay Sinir Ağları dersi proje çalışması.
 
 Bir görüntünün gerçek fotoğraf mı yoksa yapay zekâ (Stable Diffusion) üretimi mi olduğunu evrişimsel sinir ağları (CNN) ve transfer öğrenme ile tespit ediyoruz.
 
-**Referans makale:** Bird, J. J., & Lotfi, A. (2024). CIFAKE: Image Classification and Explainable Identification of AI-Generated Synthetic Images. *IEEE Access*, 12, 15642–15650. https://doi.org/10.1109/ACCESS.2024.3356122
+**Referans makale:** Bird, J. J., & Lotfi, A. (2024). CIFAKE: Image Classification and Explainable Identification of AI-Generated Synthetic Images. _IEEE Access_, 12, 15642–15650. https://doi.org/10.1109/ACCESS.2024.3356122
 
 ## Ekip
+
 - Nurjahan Gurbanova
-- *(grup arkadaşı)*
+- Asaf Erdem Kılıç
 
 ## Kurulum
 
@@ -36,6 +37,7 @@ python src/01_veri_kontrol.py
 ```
 
 ## Yol haritası
+
 - [x] Veri kontrolü
 - [ ] Makaledeki CNN'in yeniden uygulanması
 - [ ] Transfer öğrenme (ResNet-50, EfficientNet-B0)
