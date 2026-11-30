@@ -104,11 +104,19 @@ def metrikler(y, olas):
 
 
 def model_yukle(ad, cihaz):
-    """Eğitilmiş bir modeli models/ klasöründen yükler (Grad-CAM, demo vb. için)."""
+    """
+    Eğitilmiş bir modeli models/ klasöründen yükler (Grad-CAM, dayanıklılık testi, demo için).
+    ad etiketli olabilir (ör. "frekans_iki_kollu_uzun"): asıl model adı, eğitimde kaydedilen
+    outputs/<ad>/metrikler.json dosyasındaki "model" alanından okunur.
+    """
     yol = MODEL_KLASOR / f"{ad}.pth"
     if not yol.exists():
-        raise SystemExit(f"[HATA] {yol} yok. Önce: python src/02_egitim.py --model {ad}")
-    m = model_olustur(ad, pretrained=False)  # ağırlıklar zaten .pth dosyasından gelecek
+        raise SystemExit(f"[HATA] {yol} yok. Önce bu modeli 02_egitim.py ile eğit.")
+    temel_ad = ad
+    json_yolu = CIKTI_KLASOR / ad / "metrikler.json"
+    if json_yolu.exists():
+        temel_ad = json.loads(json_yolu.read_text(encoding="utf-8")).get("model", ad)
+    m = model_olustur(temel_ad, pretrained=False)  # ağırlıklar zaten .pth dosyasından gelecek
     m.load_state_dict(torch.load(yol, map_location="cpu"))
     return m.to(cihaz).eval()
 
