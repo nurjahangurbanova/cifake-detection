@@ -6,6 +6,7 @@ Girdi : (N, 3, 32, 32) RGB görüntüler, [0, 1] aralığında
 
 1) CifakeCNN        -> Bird & Lotfi (2024) makalesindeki CNN (Aşama 1)
 2) OnEgitimliModel  -> Transfer öğrenme: ImageNet'te eğitilmiş ResNet-18 / EfficientNet-B0 (Aşama 2)
+3) FrekansCNN       -> BİZİM KATKIMIZ: RGB + Fourier spektrumu, iki kollu model (Aşama 3)
 
 Makaleden: ReLU aktivasyon, tek çıkış nöronu + sigmoid, binary cross-entropy
 Bizim varsayımımız (makalede yok): 3x3 kernel, her conv'dan sonra 2x2 MaxPool
@@ -146,10 +147,77 @@ class OnEgitimliModel(nn.Module):
         return self.net.layer4 if self.ad == "resnet18" else self.net.features[-1]
 
 
+# ================================================================ 3) Frekans modeli
+def spektrum(x):
+    """
+    Her görüntünün Fourier genlik spektrumu: (N, 3, 32, 32) -> (N, 1, 32, 32)
+
+    1) Gri tonlamaya çevir: renk değil, desenlerin tekrar sıklığı bizi ilgilendiriyor.
+    2) 2 boyutlu Fourier dönüşümü (FFT): görüntüyü "hangi sıklıkta tekrar eden
+       desenlerden oluşuyor" diye ayrıştırır.
+    3) fftshift: düşük frekansları (genel şekil, renk geçişleri) ortaya,
+       yüksek frekansları (ince detay, keskin kenarlar, gürültü) kenarlara taşır.
+    4) Genlik (abs) + log: değerler çok geniş aralıkta, log ile sıkıştırıyoruz.
+    5) Her görüntüyü kendi içinde standartlaştır (ortalama 0, std 1).
+    """
+    gri = 0.299 * x[:, 0] + 0.587 * x[:, 1] + 0.114 * x[:, 2]
+    cihaz = gri.device
+    if cihaz.type == "mps":  # Apple GPU'da FFT desteği sınırlı olabilir, CPU'da hesapla
+        gri = gri.cpu()
+    f = torch.fft.fftshift(torch.fft.fft2(gri), dim=(-2, -1))
+    genlik = torch.log1p(f.abs())
+    ort = genlik.mean(dim=(-2, -1), keepdim=True)
+    std = genlik.std(dim=(-2, -1), keepdim=True) + 1e-6
+    return ((genlik - ort) / std).unsqueeze(1).to(cihaz)
+
+
+def _conv_kol(giris_kanal, filtreler):
+    """Makale CNN'iyle aynı yapıda conv kolu: her katman Conv(3x3) -> ReLU -> MaxPool(2x2)."""
+    katmanlar = []
+    for f in filtreler:
+        katmanlar += [nn.Conv2d(giris_kanal, f, kernel_size=3), nn.ReLU(), nn.MaxPool2d(2)]
+        giris_kanal = f
+    return nn.Sequential(*katmanlar)
+
+
+class FrekansCNN(nn.Module):
+    """
+    İki kollu model (kollar=("rgb", "frekans")):
+      RGB kolu     -> makale CNN'inin conv kısmı (2 x 32 filtre): renk, doku, şekil
+      Frekans kolu -> Fourier spektrumu üzerinde küçük bir CNN (16, 32 filtre): üretim izleri
+    İki koldan gelen özellikler yan yana eklenir (concat) ve ortak bir
+    sınıflandırıcıya (Dense 64 -> 1) verilir. Sınıflandırıcı makale modeliyle aynı.
+
+    kollar=("frekans",) -> SADECE frekans kolu (karşılaştırma / ablasyon deneyi için)
+    """
+
+    def __init__(self, kollar=("rgb", "frekans")):
+        super().__init__()
+        self.kollar = kollar
+        self.rgb = _conv_kol(3, [32, 32]) if "rgb" in kollar else None
+        self.frek = _conv_kol(1, [16, 32]) if "frekans" in kollar else None
+        n = 32 * 6 * 6 * len(kollar)  # her kol 32 kanal x 6 x 6 = 1152 sayı verir
+        self.classifier = nn.Sequential(nn.Linear(n, 64), nn.ReLU(), nn.Linear(64, 1))
+
+    def forward(self, x):
+        ozellikler = []
+        if self.rgb is not None:
+            ozellikler.append(self.rgb(x).flatten(1))             # (N, 1152)
+        if self.frek is not None:
+            ozellikler.append(self.frek(spektrum(x)).flatten(1))  # (N, 1152)
+        return self.classifier(torch.cat(ozellikler, dim=1)).squeeze(1)
+
+    def gradcam_katmani(self):
+        kol = self.rgb if self.rgb is not None else self.frek
+        return kol[3]  # kolun ikinci (son) conv katmanı
+
+
 # ================================================================= Model listesi
 MODELLER = {
     "makale_en_iyi": lambda: CifakeCNN(32, 2, (64,)),   # Makale Tablo 7: %93.55
     "makale_conv128": lambda: CifakeCNN(128, 2, ()),    # Makale özeti: %92.98
+    "frekans_iki_kollu": lambda: FrekansCNN(("rgb", "frekans")),  # Aşama 3: RGB + Fourier
+    "frekans_tek": lambda: FrekansCNN(("frekans",)),               # Aşama 3: sadece Fourier
 }
 
 # Makalede raporlanan doğrulama sonuçları (karşılaştırma için)
@@ -167,6 +235,8 @@ def model_olustur(ad, pretrained=True):
       'resnet18_dondur'         -> ResNet-18, sadece son katman eğitilir
       'resnet18_ince'           -> ResNet-18, tüm ağ ince ayarlanır
       'efficientnet_b0_dondur', 'efficientnet_b0_ince'
+      'frekans_iki_kollu'       -> RGB + Fourier spektrumu (bizim modelimiz)
+      'frekans_tek'             -> sadece Fourier spektrumu
     """
     m = re.fullmatch(r"conv(\d+)x(\d+)", ad)
     if m:
@@ -194,7 +264,8 @@ if __name__ == "__main__":
     agirlik_indir = "--indirme" not in sys.argv  # test için: python src/models.py --indirme
     x = torch.rand(4, 3, 32, 32)
 
-    for ad, beklenen in [("makale_en_iyi", 84_001), ("makale_conv128", 155_777)]:
+    for ad, beklenen in [("makale_en_iyi", 84_001), ("makale_conv128", 155_777),
+                         ("frekans_tek", 78_657), ("frekans_iki_kollu", 162_529)]:
         n, _ = parametre_say(model_olustur(ad))
         cikti = model_olustur(ad)(x)
         print(f"{ad:24s} çıkış {tuple(cikti.shape)}, parametre {n:,}  "
