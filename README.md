@@ -79,7 +79,7 @@ cifake-detection/
 - [x] **Aşama 1:** Mimari arama (makale Tablo 2: 12 farklı CNN yapısı)
 - [x] **Aşama 2:** Transfer öğrenme (ResNet-18, EfficientNet-B0)
 - [x] **Aşama 3:** Frekans analizi ve iki kollu model (RGB + Fourier)
-- [ ] **Aşama 4:** Grad-CAM ile açıklanabilirlik ve dayanıklılık testleri
+- [x] **Aşama 4:** Grad-CAM ile açıklanabilirlik ve dayanıklılık testleri
 - [ ] **Aşama 5:** Midjourney / DALL-E görselleriyle genelleme testi
 - [ ] **Aşama 6:** Demo web uygulaması
 - [ ] IEEE rapor ve sunum
