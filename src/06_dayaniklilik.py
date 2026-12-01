@@ -39,7 +39,8 @@ from sklearn.metrics import roc_auc_score
 from data import PROJE, tensor_veri
 from trainer import MODEL_KLASOR, cihaz_sec, model_yukle
 
-VARSAYILAN_MODELLER = ["makale_en_iyi_uzun", "frekans_tek", "frekans_iki_kollu_uzun",
+VARSAYILAN_MODELLER = ["makale_en_iyi_uzun", "makale_en_iyi_boz", "frekans_tek",
+                       "frekans_iki_kollu_uzun", "frekans_iki_kollu_boz",
                        "resnet18_ince", "efficientnet_b0_ince"]
 KLASOR = PROJE / "outputs" / "dayaniklilik"
 
@@ -58,7 +59,7 @@ def jpeg(x_uint8, kalite):
         tampon = io.BytesIO()
         Image.fromarray(img.permute(1, 2, 0).numpy()).save(tampon, format="JPEG", quality=kalite)
         tampon.seek(0)
-        cikti.append(torch.from_numpy(np.asarray(Image.open(tampon).convert("RGB"))).permute(2, 0, 1))
+        cikti.append(torch.from_numpy(np.array(Image.open(tampon).convert("RGB"))).permute(2, 0, 1))
     return torch.stack(cikti).float() / 255.0
 
 
@@ -159,4 +160,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main() 
+    

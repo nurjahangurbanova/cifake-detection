@@ -24,6 +24,7 @@ from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score,
                              precision_score, recall_score, roc_auc_score)
 from tqdm import tqdm
 
+from bozulmalar import rastgele_boz
 from data import PROJE, SINIFLAR, gpu_hazirla, veri_yukleyicileri
 from models import MAKALE_SONUCLARI, model_olustur, parametre_say
 
@@ -46,7 +47,7 @@ def cihaz_sec():
     return torch.device("cpu")
 
 
-def _epoch(model, dl, kayip_fn, cihaz, opt=None):
+def _epoch(model, dl, kayip_fn, cihaz, opt=None, bozma=False):
     """
     Verinin tamamının modelden bir kez geçmesi = 1 epoch.
     opt verilirse EĞİTİM yapar (ağırlıklar güncellenir),
@@ -58,6 +59,8 @@ def _epoch(model, dl, kayip_fn, cihaz, opt=None):
     with torch.set_grad_enabled(egitim):
         for x, y in tqdm(dl, leave=False, desc="eğitim" if egitim else "doğrulama"):
             x, y = gpu_hazirla(x, cihaz), y.float().to(cihaz)
+            if egitim and bozma:
+                x = rastgele_boz(x)     # veri artırma: sadece EĞİTİM görüntüleri bozulur
             out = model(x)              # 1) İLERİ YAYILIM: tahmin (logit)
             kayip = kayip_fn(out, y)    # 2) KAYIP: tahmin ne kadar yanlış?
 
@@ -146,7 +149,7 @@ def _grafikler(gecmis, cm, klasor):
     plt.close()
 
 
-def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=True, etiket=""):
+def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=True, etiket="", bozma=False):
     """
     Modeli eğitir. Her epoch sonunda doğrulama doğruluğuna bakar:
       - iyileştiyse ağırlıkları kaydeder,
@@ -165,7 +168,7 @@ def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=T
     model = model_olustur(model_adi).to(cihaz)
     n_param, n_egit = parametre_say(model)
     print(f"\n### {kayit_adi} | sabır: {sabir} | cihaz: {cihaz} | parametre: {n_param:,} "
-          f"(eğitilebilir: {n_egit:,}) | lr: {lr} | "
+          f"(eğitilebilir: {n_egit:,}) | lr: {lr} | veri artırma: {'açık' if bozma else 'kapalı'} | "
           f"eğitim: {len(train_dl.dataset)} doğrulama: {len(val_dl.dataset)} test: {len(test_dl.dataset)}")
 
     kayip_fn = nn.BCEWithLogitsLoss()  # sigmoid + binary cross-entropy, tek adımda
@@ -175,7 +178,7 @@ def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=T
     gecmis = {k: [] for k in ["train_loss", "train_acc", "val_loss", "val_acc"]}
     en_iyi, sayac, t0 = 0.0, 0, time.time()
     for ep in range(1, epochs + 1):
-        tl, ta = _epoch(model, train_dl, kayip_fn, cihaz, opt)
+        tl, ta = _epoch(model, train_dl, kayip_fn, cihaz, opt, bozma=bozma)
         vl, va = _epoch(model, val_dl, kayip_fn, cihaz)
         for k, v in zip(gecmis, [tl, ta, vl, va]):
             gecmis[k].append(v)
@@ -206,7 +209,7 @@ def egit(model_adi, epochs=15, lr=1e-3, batch=128, sabir=3, subset=1.0, grafik=T
     print(f"Süre: {sure:.1f} dk")
 
     kayit = {
-        "model": model_adi, "etiket": etiket, "sabir": sabir, "max_epoch": epochs, "parametre": n_param, "egitilebilir_parametre": n_egit, "lr": lr, "batch": batch, "subset": subset,
+        "model": model_adi, "etiket": etiket, "bozma": bozma, "sabir": sabir, "max_epoch": epochs, "parametre": n_param, "egitilebilir_parametre": n_egit, "lr": lr, "batch": batch, "subset": subset,
         "cihaz": str(cihaz), "egitim_suresi_dk": round(sure, 2),
         "epoch_sayisi": len(gecmis["train_loss"]), "en_iyi_val_acc": round(en_iyi, 4),
         "test": {k: round(float(v), 4) for k, v in sonuc.items()},
