@@ -1,0 +1,16 @@
+model,klasor,n,dogruluk
+makale_en_iyi_uzun,REAL,17,0.8235
+makale_en_iyi_uzun,chatgpt,10,0.2
+makale_en_iyi_uzun,gemini,10,0.1
+makale_en_iyi_boz,REAL,17,0.7647
+makale_en_iyi_boz,chatgpt,10,0.1
+makale_en_iyi_boz,gemini,10,0.1
+frekans_iki_kollu_boz,REAL,17,0.8235
+frekans_iki_kollu_boz,chatgpt,10,0.0
+frekans_iki_kollu_boz,gemini,10,0.1
+resnet18_ince,REAL,17,0.4118
+resnet18_ince,chatgpt,10,0.7
+resnet18_ince,gemini,10,0.2
+efficientnet_b0_ince,REAL,17,0.7647
+efficientnet_b0_ince,chatgpt,10,0.8
+efficientnet_b0_ince,gemini,10,0.4
