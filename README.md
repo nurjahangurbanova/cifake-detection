@@ -13,14 +13,14 @@ Bir görüntünün gerçek fotoğraf mı yoksa yapay zekâ (Stable Diffusion) ü
 
 ## Sonuçlar
 
-| Model                             | Parametre | Accuracy | Precision | Recall | F1     | ROC-AUC | Makale Acc. |
-| --------------------------------- | --------- | -------- | --------- | ------ | ------ | ------- | ----------- |
-| Makale CNN (2×32 conv + 64 dense) | 84.001    | 0.9346   | 0.9338    | 0.9356 | 0.9347 | 0.9839  | 0.9355      |
-| Makale CNN (2×128 conv)           | 155.777   | 0.9323   | 0.9511    | 0.9115 | 0.9309 | 0.9826  | 0.9298      |
-| ResNet-18 (dondur, transfer) | 11.177.025 (513 eğitilebilir) | 0.8702 | 0.8976 | 0.8358 | 0.8656 | 0.9459 | – |
-| EfficientNet-B0 (dondur, transfer) | 4.008.829 (1.281 eğitilebilir) | 0.8609 | 0.8578 | 0.8654 | 0.8616 | 0.9362 | – |
-| ResNet-18 (ince ayar, transfer) | 11.177.025 | 0.9822 | 0.9861 | 0.9782 | 0.9821 | 0.9984 | – |
-| EfficientNet-B0 (ince ayar, transfer) | 4.008.829 | **0.9824** | 0.9822 | 0.9826 | **0.9824** | **0.9985** | – |
+| Model                                 | Parametre                      | Accuracy   | Precision | Recall | F1         | ROC-AUC    | Makale Acc. |
+| ------------------------------------- | ------------------------------ | ---------- | --------- | ------ | ---------- | ---------- | ----------- |
+| Makale CNN (2×32 conv + 64 dense)     | 84.001                         | 0.9346     | 0.9338    | 0.9356 | 0.9347     | 0.9839     | 0.9355      |
+| Makale CNN (2×128 conv)               | 155.777                        | 0.9323     | 0.9511    | 0.9115 | 0.9309     | 0.9826     | 0.9298      |
+| ResNet-18 (dondur, transfer)          | 11.177.025 (513 eğitilebilir)  | 0.8702     | 0.8976    | 0.8358 | 0.8656     | 0.9459     | –           |
+| EfficientNet-B0 (dondur, transfer)    | 4.008.829 (1.281 eğitilebilir) | 0.8609     | 0.8578    | 0.8654 | 0.8616     | 0.9362     | –           |
+| ResNet-18 (ince ayar, transfer)       | 11.177.025                     | 0.9822     | 0.9861    | 0.9782 | 0.9821     | 0.9984     | –           |
+| EfficientNet-B0 (ince ayar, transfer) | 4.008.829                      | **0.9824** | 0.9822    | 0.9826 | **0.9824** | **0.9985** | –           |
 
 Not: Makale sonuçlarını doğrulama setinde raporluyor. Bizim sonuçlarımız, eğitimde hiç kullanılmayan 20.000 görüntülük test setinden.
 
@@ -80,6 +80,6 @@ cifake-detection/
 - [x] **Aşama 2:** Transfer öğrenme (ResNet-18, EfficientNet-B0)
 - [x] **Aşama 3:** Frekans analizi ve iki kollu model (RGB + Fourier)
 - [x] **Aşama 4:** Grad-CAM ile açıklanabilirlik ve dayanıklılık testleri
-- [ ] **Aşama 5:** Midjourney / DALL-E görselleriyle genelleme testi
-- [ ] **Aşama 6:** Demo web uygulaması
-- [ ] IEEE rapor ve sunum
+- [x] **Aşama 5:** Midjourney / DALL-E görselleriyle genelleme testi
+- [x] **Aşama 6:** Demo web uygulaması
+- [x] IEEE rapor ve sunum
